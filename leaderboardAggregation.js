@@ -80,6 +80,10 @@ const CONFIRMED_TALENT_NAME_ALIASES = Object.freeze({
     'Yunii🐝🦄✨': '7692300337487774740', // Yuni (Velvet Grace) debut-day name, confirmed 2026-10-23
     // By name only: its UID is the ICONZ host account, which also carries the group's gifts.
     'TOMMY 🍦': '7659364795258536981', // TOMMY (ICONZ), confirmed 2026-10-23
+    // VENYXIS old names, still on HeliosControl's PK picks from 23/11/2026: their
+    // trigger gifts came in under the host account's UID. Confirmed 2026-12-01.
+    'Hannie 🌻': '6896404906719757314', // Hannie🌻.01-12 🎂 (Shamrock)
+    'Gái đẹp bị flop': '7466188229411161095', // Babi Kathi 🐒 (Drip Brewing)
 });
 const nameAliasKey = value => '#' + String(value || '').trim();
 

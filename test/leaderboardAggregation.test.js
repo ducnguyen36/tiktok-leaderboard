@@ -135,3 +135,15 @@ test('confirmed alternate accounts and display names resolve to the talent', () 
     assert.equal(A.resolveGiftTalents({ receivedTalents: [{ name: 'HT - ICONZ', uid: '7668576062439392272' }], cost: 1 }, uidToTalent)[0].name, 'HT - ICONZ');
     assert.equal(A.resolveGiftTalents({ receivedTalents: [{ name: 'Yunii🐝🦄✨', uid: '7611078269802267668' }], cost: 1 }, uidToTalent)[0].name, 'Yunii🦄');
 });
+
+test('VENYXIS old names on the host UID go to Hannie and Babi, group gifts stay the group\'s', () => {
+    const host = '7610698114203403284';
+    const team = [{ _id: 'v', name: 'HT - VENYXIS', talents: {
+        'HT - VENYXIS': { id: host }, 'Hannie🌻.01-12 🎂': { id: '6896404906719757314' }, 'Babi Kathi 🐒': { id: '7466188229411161095' },
+    } }];
+    const { uidToTalent } = A.buildUidMaps(team);
+    const to = name => A.resolveGiftTalents({ receivedTalents: [{ name, uid: host }], cost: 1 }, uidToTalent)[0].name;
+    assert.equal(to('Hannie 🌻'), 'Hannie🌻.01-12 🎂');
+    assert.equal(to('Gái đẹp bị flop'), 'Babi Kathi 🐒');
+    assert.equal(to('HT - VENYXIS'), 'HT - VENYXIS');
+});
