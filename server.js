@@ -25,6 +25,7 @@ const {
     previousCalendarMonth,
     validateRequestedHistoryMonth,
 } = require('./leaderboardHistory');
+const { SHIFT_TAIL, SESSION_FIELDS, monthOf, usesShifts, sessionQuery, sessionMonths, inShiftMonth } = require('./shiftMonth');
 const { createWindowContext, GIFT_TIME_EDGES_FROM, buildGiftBucketPipeline, decodeGiftBuckets, createLeaderboardCache, createSessionBucketStore, observeStreamCompletion } = require('./leaderboardPerformance');
 
 // --- Global crash guards: prevent container from dying on unhandled errors ---
@@ -736,7 +737,14 @@ async function _buildLeaderboardDataInner(context, { force = false } = {}) {
     const allBuckets = await giftBucketStore.get(context, { force });
     const allDailyGifts = allBuckets.filter(g => g.daily);
     const allYesterdayGifts = allBuckets.filter(g => g.yesterday);
-    const allDisplayedMonthlyGifts = allBuckets.filter(g => g.monthly);
+    // From November 2026 the month counts whole shifts (shiftMonth.js), like the sheets.
+    const shownMonth = monthOf(mw.displayStart);
+    let allDisplayedMonthlyGifts = allBuckets.filter(g => g.monthly);
+    if (usesShifts(shownMonth)) {
+        const sessions = await db.collection('sessions').find(sessionQuery(+mw.displayStart), { projection: SESSION_FIELDS }).toArray();
+        const months = sessionMonths(sessions, profiles, groupRules());
+        allDisplayedMonthlyGifts = allBuckets.filter(g => inShiftMonth(g, months, shownMonth, g.monthly));
+    }
 
     // Manual gifts are explicit talent credits/adjustments (helioscontrol createManualEntry,
     // assigned:true) and must count toward BOTH individual and group totals — same as the
@@ -881,10 +889,23 @@ async function buildHistoricalLeaderboardData(period) {
     const { uidToTalent, uidToProfile } = buildUidMaps(owned);
     const im = buildIndividualMaps(profiles, sessionProfileMap, { mode: identityMode() });
 
-    const allGifts = decodeGiftBuckets(await db.collection('gifts').aggregate(
-        buildGiftBucketPipeline({ start: Date.parse(period.start), end: Date.parse(period.end), month: true, plainFrom: monthPlainFrom() }),
-        { allowDiskUse: true, maxTimeMS: 60000 }
-    ).toArray());
+    const start = Date.parse(period.start), end = Date.parse(period.end);
+    let allGifts;
+    if (usesShifts(period.month)) {
+        // Whole shifts (shiftMonth.js): every gift of the month's sessions, whenever sent.
+        const sessions = await db.collection('sessions').find(sessionQuery(start, end), { projection: SESSION_FIELDS }).toArray();
+        const months = sessionMonths(sessions, profiles, groupRules());
+        const ids = sessions.filter(s => months.get(String(s._id)) === period.month).map(s => s._id);
+        allGifts = ids.length ? decodeGiftBuckets(await db.collection('gifts').aggregate(
+            buildGiftBucketPipeline({ start: start - 3600000, end: end + SHIFT_TAIL, sessionIds: ids }),
+            { allowDiskUse: true, maxTimeMS: 60000 }
+        ).toArray()) : [];
+    } else {
+        allGifts = decodeGiftBuckets(await db.collection('gifts').aggregate(
+            buildGiftBucketPipeline({ start, end, month: true, plainFrom: monthPlainFrom() }),
+            { allowDiskUse: true, maxTimeMS: 60000 }
+        ).toArray());
+    }
     const individualGifts = allGifts; // Manual adjustments count for individual rankings too.
 
     const individualRaw = im.visible(aggregateIndividual(

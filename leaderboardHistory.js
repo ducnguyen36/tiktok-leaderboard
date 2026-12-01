@@ -6,6 +6,7 @@ const TIMEZONE = 'Asia/Ho_Chi_Minh';
 const AGGREGATION_VERSION = 2;
 const VIETNAM_OFFSET_HOURS = 7;
 const MONTH_CLOSE_HOUR = 7;
+const { usesShifts } = require('./shiftMonth');
 
 function parseMonth(month) {
     const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month || '');
@@ -40,7 +41,9 @@ function historyPeriodForMonth(month, now = new Date()) {
         end: end.toISOString(),
         // The month's last night shift may run until 14:00 on the 1st (06:00 workday
         // edge + 8h, see leaderboardPerformance inMonth), so publish after that.
-        complete: now.getTime() >= end.getTime() + 7 * 3600000,
+        // With whole shifts the last workday's shift (started before 06:00 on the 1st)
+        // may run 14 hours, until 20:00.
+        complete: now.getTime() >= end.getTime() + (usesShifts(month) ? 14 : 7) * 3600000,
     };
 }
 
@@ -60,7 +63,9 @@ function latestClosedHistoryMonth(now = new Date()) {
 }
 
 function archiveIdForPeriod(period) {
-    return `leaderboard:v${AGGREGATION_VERSION}:${period.month}:${TIMEZONE}:${period.start}:${period.end}`;
+    // Whole-shift months (shiftMonth.js) get their own id, so an archive made with the
+    // old 07:00 edges is not served for them.
+    return `leaderboard:v${AGGREGATION_VERSION}:${period.month}:${TIMEZONE}:${period.start}:${period.end}${usesShifts(period.month) ? ':shift' : ''}`;
 }
 
 function responseFromSnapshot(document, period) {

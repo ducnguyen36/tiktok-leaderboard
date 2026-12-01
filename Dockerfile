@@ -20,7 +20,7 @@ RUN npm ci --omit=dev
 # Copy application files
 COPY server.js ./
 COPY leaderboardAuth.js authStore.js privateAssets.js sheetsConnection.js groupSheets.js sheetsKeyStore.js ./
-COPY monthlyWindows.js ./
+COPY monthlyWindows.js shiftMonth.js ./
 COPY leaderboardHistory.js ./
 COPY leaderboardAggregation.js talentIdentity.js ./
 COPY leaderboardPerformance.js ./
