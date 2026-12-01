@@ -19,13 +19,14 @@ const { MongoClient } = require('mongodb');
 const dns = require('dns');
 const {
     createHistoryArchiveService,
+    historyPeriodForMonth,
     latestClosedHistoryMonth,
     loadLeaderboardDependencies,
     parseFreshContext,
     previousCalendarMonth,
     validateRequestedHistoryMonth,
 } = require('./leaderboardHistory');
-const { SHIFT_TAIL, SESSION_FIELDS, monthOf, usesShifts, sessionQuery, sessionMonths, inShiftMonth } = require('./shiftMonth');
+const { SHIFT_TAIL, SESSION_FIELDS, monthOf, usesShifts, sessionQuery, sessionMonths, inShiftMonth, monthSettled } = require('./shiftMonth');
 const { createWindowContext, GIFT_TIME_EDGES_FROM, buildGiftBucketPipeline, decodeGiftBuckets, createLeaderboardCache, createSessionBucketStore, observeStreamCompletion } = require('./leaderboardPerformance');
 
 // --- Global crash guards: prevent container from dying on unhandled errors ---
@@ -980,9 +981,24 @@ const historyRepository = {
     },
 };
 
+// A whole-shift month is archived only after its last shifts end (shiftMonth.monthSettled).
+async function historyMonthSettled(period) {
+    if (!usesShifts(period.month)) return true;
+    const start = Date.parse(period.start), end = Date.parse(period.end), now = Date.now();
+    const [profiles, sessions, live] = await Promise.all([
+        readProfilesFromDb(),
+        db.collection('sessions').find(sessionQuery(start, end), { projection: SESSION_FIELDS }).toArray(),
+        db.collection('leaderboard_live').find({ live: true, heartbeatAt: { $gt: new Date(now - 90000) } }).toArray(),
+    ]);
+    const result = monthSettled({ month: period.month, end, sessions, profiles, rules: groupRules(), live, now });
+    if (!result.settled) console.log(`[History] ${period.month} not closed yet: ${result.reason}`);
+    return result.settled;
+}
+
 const historyArchive = createHistoryArchiveService({
     repository: historyRepository,
     build: buildHistoricalLeaderboardData,
+    settled: historyMonthSettled,
 });
 
 let lastEnsuredClosedMonth = '';
@@ -990,7 +1006,10 @@ async function ensureLatestClosedHistory() {
     if (!db) return;
     const month = latestClosedHistoryMonth(new Date());
     if (lastEnsuredClosedMonth === month) return;
-    await historyArchive.get(month);
+    // Last shifts still on: no provisional rebuild every minute, try again next call.
+    if (!(await historyMonthSettled(historyPeriodForMonth(month, new Date())))) return;
+    const result = await historyArchive.get(month);
+    if (!result?.period?.complete) return;
     lastEnsuredClosedMonth = month;
     console.log(`[History] Ensured closed snapshot ${month}`);
 }

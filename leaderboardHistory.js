@@ -41,9 +41,9 @@ function historyPeriodForMonth(month, now = new Date()) {
         end: end.toISOString(),
         // The month's last night shift may run until 14:00 on the 1st (06:00 workday
         // edge + 8h, see leaderboardPerformance inMonth), so publish after that.
-        // With whole shifts the last workday's shift (started before 06:00 on the 1st)
-        // may run 14 hours, until 20:00.
-        complete: now.getTime() >= end.getTime() + (usesShifts(month) ? 14 : 7) * 3600000,
+        // Whole-shift months close once the month's last shifts have ended (the
+        // archive service's settled check, see shiftMonth.monthSettled), from 06:00 on the 1st.
+        complete: now.getTime() >= end.getTime() + (usesShifts(month) ? -1 : 7) * 3600000,
     };
 }
 
@@ -81,11 +81,13 @@ function responseFromSnapshot(document, period) {
     };
 }
 
-function createHistoryArchiveService({ repository, build, clock = () => new Date() }) {
+// settled(period): false while a month's last shifts may still add gifts; the month
+// is then served as provisional and not archived yet.
+function createHistoryArchiveService({ repository, build, clock = () => new Date(), settled = async () => true }) {
     const inFlight = new Map();
 
     function get(month, requestedAt = clock()) {
-        const period = validateRequestedHistoryMonth(month, requestedAt);
+        let period = validateRequestedHistoryMonth(month, requestedAt);
         const id = archiveIdForPeriod(period);
         // The deterministic snapshot id stays stable, but provisional and complete
         // requests must not share work across the exact closing boundary.
@@ -94,6 +96,7 @@ function createHistoryArchiveService({ repository, build, clock = () => new Date
         if (existingWork) return existingWork;
 
         const work = (async () => {
+            if (period.complete && !(await settled(period))) period = { ...period, complete: false };
             if (period.complete) {
                 const snapshot = await repository.findById(id);
                 if (snapshot) return responseFromSnapshot(snapshot, period);
