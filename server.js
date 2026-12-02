@@ -612,6 +612,19 @@ async function readSessionProfileMapFromDb() {
     return sessionProfileMap;
 }
 
+// Sessions where HeliosControl marked members off (absentTalents): their group gifts
+// are split only among the members who worked (leaderboardAggregation.js).
+let absentCache = null; // { at, value } — read at most every 30 s
+async function readAbsentBySessionFromDb() {
+    if (absentCache && Date.now() - absentCache.at < 30000) return absentCache.value;
+    const sessions = await db.collection('sessions').find(
+        { absentTalents: { $exists: true } },
+        { projection: { absentTalents: 1 } }
+    ).toArray();
+    absentCache = { at: Date.now(), value: absentBySessionOf(sessions) };
+    return absentCache.value;
+}
+
 async function readLocationsFromDb() {
     const documents = await db.collection('locations').find().sort({ createdAt: 1 }).toArray();
     return documents.map(document => ({ id: document._id, name: document.name || document._id }));
@@ -623,7 +636,7 @@ const liveDependencyRepository = {
     readLocations: readLocationsFromDb,
 };
 
-const { buildTalentAvatars, buildProfileMap, buildTalentToProfileMap, orderForOwnership, buildProfileNameToIdMap, buildUidMaps, aggregateIndividual, aggregateGroup } = require('./leaderboardAggregation');
+const { buildTalentAvatars, buildProfileMap, buildTalentToProfileMap, orderForOwnership, buildProfileNameToIdMap, buildUidMaps, aggregateIndividual, aggregateGroup, absentBySessionOf } = require('./leaderboardAggregation');
 const { identityMode, buildIndividualMaps, markEventProfiles } = require('./talentIdentity');
 
 // ==========================================
@@ -758,10 +771,11 @@ async function _buildLeaderboardDataInner(context, { force = false } = {}) {
 
     // Run all 6 aggregations (today + yesterday for daily)
     // Individual + Group both include manual gifts; Group also uses the session map
+    const absent = await readAbsentBySessionFromDb();
     const [individualDaily, individualYesterday, individualMonthly, groupDaily, groupYesterday, groupMonthly] = await Promise.all([
-        im.visible(aggregateIndividual(dailyGifts, im.talentAvatarMap, im.profileNameToId, im.uidToTalent, im.talentToProfile, im.profileMap, im.uidToProfile)),
-        im.visible(aggregateIndividual(yesterdayGifts, im.talentAvatarMap, im.profileNameToId, im.uidToTalent, im.talentToProfile, im.profileMap, im.uidToProfile)),
-        im.visible(aggregateIndividual(monthlyGifts, im.talentAvatarMap, im.profileNameToId, im.uidToTalent, im.talentToProfile, im.profileMap, im.uidToProfile)),
+        im.visible(aggregateIndividual(dailyGifts, im.talentAvatarMap, im.profileNameToId, im.uidToTalent, im.talentToProfile, im.profileMap, im.uidToProfile, absent)),
+        im.visible(aggregateIndividual(yesterdayGifts, im.talentAvatarMap, im.profileNameToId, im.uidToTalent, im.talentToProfile, im.profileMap, im.uidToProfile, absent)),
+        im.visible(aggregateIndividual(monthlyGifts, im.talentAvatarMap, im.profileNameToId, im.uidToTalent, im.talentToProfile, im.profileMap, im.uidToProfile, absent)),
         aggregateGroup(allDailyGifts, groupTalentToProfile, profileMap, profileNameToId, uidToTalent, uidToProfile, sessionProfileMap),
         aggregateGroup(allYesterdayGifts, groupTalentToProfile, profileMap, profileNameToId, uidToTalent, uidToProfile, sessionProfileMap),
         aggregateGroup(allDisplayedMonthlyGifts, groupTalentToProfile, profileMap, profileNameToId, uidToTalent, uidToProfile, sessionProfileMap)
@@ -916,7 +930,8 @@ async function buildHistoricalLeaderboardData(period) {
         im.uidToTalent,
         im.talentToProfile,
         im.profileMap,
-        im.uidToProfile
+        im.uidToProfile,
+        await readAbsentBySessionFromDb()
     ));
     const groupRaw = aggregateGroup(
         allGifts,

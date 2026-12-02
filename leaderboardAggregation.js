@@ -181,7 +181,33 @@ function resolveGiftTalents(gift, uidToTalent) {
 // AGGREGATION — INDIVIDUAL
 // Fetches raw gifts and processes in JS to handle multi-talent splitting + UID resolution
 // ==========================================
-function aggregateIndividual(gifts, talentAvatarMap, profileNameToId, uidToTalent, talentToProfile, profileMap, uidToProfile) {
+// A session's absentTalents -> the set of talent names off (resolved by UID first, like
+// gifts). null when the session has no list (attendance not confirmed).
+function absentNames(list, uidToTalent) {
+    if (!Array.isArray(list)) return null;
+    const off = new Set();
+    for (const entry of list) {
+        if (entry && typeof entry === 'object') {
+            const uid = entry.uid ? String(entry.uid) : '';
+            const name = uid && uidToTalent[uid] ? uidToTalent[uid] : String(entry.name || '').trim();
+            if (name) off.add(name);
+        } else if (entry) off.add(String(entry).trim());
+    }
+    return off;
+}
+
+// Session docs -> { sessionId: absentTalents } for the sessions that carry the list.
+function absentBySessionOf(sessions) {
+    const out = {};
+    for (const s of sessions || []) if (s && Array.isArray(s.absentTalents)) out[String(s._id)] = s.absentTalents;
+    return out;
+}
+
+// absentBySession (optional): session id -> the members HeliosControl marked off for
+// that live (the session's `absentTalents`, [{name, uid}]). When a session has the
+// list, MC confirmed who works: its group gifts are split evenly among every member
+// who is not off, whether or not they got a gift of their own.
+function aggregateIndividual(gifts, talentAvatarMap, profileNameToId, uidToTalent, talentToProfile, profileMap, uidToProfile, absentBySession = null) {
     const allProfileNames = Object.keys(profileNameToId);
     const allTalentNames = Object.keys(talentAvatarMap);
 
@@ -264,8 +290,16 @@ function aggregateIndividual(gifts, talentAvatarMap, profileNameToId, uidToTalen
         const pInfo = profileMap[pid];
         if (!pInfo || !pInfo.talentNames || pInfo.talentNames.length === 0) continue;
         // Gifts without a session (legacy data) have no live context: whole roster.
-        const active = key.startsWith('|') ? [] : [...(activeTalents[key] || [])].filter(name => pInfo.talentNames.includes(name));
-        const members = active.length ? active : pInfo.talentNames;
+        const sid = key.slice(0, key.lastIndexOf('|'));
+        const off = sid && absentBySession ? absentNames(absentBySession[sid], uidToTalent) : null;
+        let members;
+        if (off) {
+            members = pInfo.talentNames.filter(name => !off.has(name));
+            if (!members.length) members = pInfo.talentNames; // everyone marked off: whole roster
+        } else {
+            const active = key.startsWith('|') ? [] : [...(activeTalents[key] || [])].filter(name => pInfo.talentNames.includes(name));
+            members = active.length ? active : pInfo.talentNames;
+        }
 
         const perMember = Math.floor(groupTotal / members.length);
         for (const talentName of members) {
@@ -432,4 +466,4 @@ function aggregateGroup(gifts, talentToProfile, profileMap, profileNameToId, uid
 }
 
 
-module.exports = { nameAliasKey, uniqueIdKey, weakAliasKey, buildTalentAvatars, buildProfileMap, buildTalentToProfileMap, orderForOwnership, buildProfileNameToIdMap, buildUidMaps, resolveGiftTalents, aggregateIndividual, aggregateGroup };
+module.exports = { absentNames, absentBySessionOf, nameAliasKey, uniqueIdKey, weakAliasKey, buildTalentAvatars, buildProfileMap, buildTalentToProfileMap, orderForOwnership, buildProfileNameToIdMap, buildUidMaps, resolveGiftTalents, aggregateIndividual, aggregateGroup };

@@ -97,7 +97,7 @@ function createSheetReconciliation({getDb,sheets,groupRules,clock=Date.now}){
     // The check reads the month the monthly board shows: the finished month stays
     // through day 2, so its last days (and their sheet rows) are still compared.
     const now=clock(),month=displayMonth(new Date(now)),db=getDb();
-    const sessions=await db.collection('sessions').find({createdAt:{$gte:new Date(dayStart(month+'-01',WORKDAY_HOUR)-86400000)}},{projection:{createdAt:1,sessionStartedAt:1,profileId:1,sessionName:1,updatedAt:1}}).toArray();
+    const sessions=await db.collection('sessions').find({createdAt:{$gte:new Date(dayStart(month+'-01',WORKDAY_HOUR)-86400000)}},{projection:{createdAt:1,sessionStartedAt:1,profileId:1,sessionName:1,updatedAt:1,absentTalents:1}}).toArray();
     const gifts=sessions.length?decodeGiftBuckets(await db.collection('gifts').aggregate(sessionGiftPipeline(sessions.map(s=>s._id)),{allowDiskUse:true,maxTimeMS:60000}).toArray()):[];
     const live=await db.collection('leaderboard_live').find({source:'helioscontrol',liveSince:{$gte:new Date(dayStart(month+'-01',WORKDAY_HOUR)-86400000)}}).toArray();
     // Sessions opened by a mid-shift restart belong to the shift's workday.

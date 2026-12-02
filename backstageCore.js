@@ -89,7 +89,7 @@ function sheetDays(parsed,names){
 // Số KC theo ngày từ MongoDB — cùng truy vấn với /api/backstage/scores.
 async function scoresData({db,profiles,days,count='',board=null,now=Date.now()}){
   const lo=new Date(dayStart(days[0],WORKDAY_HOUR)-DAY-MAX_SHIFT),hi=new Date(dayStart(days.at(-1),WORKDAY_HOUR)+2*DAY);
-  const sessions=await db.collection('sessions').find({$or:[{createdAt:{$gte:lo,$lt:hi}},{sessionStartedAt:{$gte:lo,$lt:hi}}]},{projection:{profileId:1,createdAt:1,sessionStartedAt:1,sessionName:1,updatedAt:1}}).toArray();
+  const sessions=await db.collection('sessions').find({$or:[{createdAt:{$gte:lo,$lt:hi}},{sessionStartedAt:{$gte:lo,$lt:hi}}]},{projection:{profileId:1,createdAt:1,sessionStartedAt:1,sessionName:1,updatedAt:1,absentTalents:1}}).toArray();
   const [gifts,live]=await Promise.all([sessions.length?db.collection('gifts').aggregate(sessionGiftPipeline(sessions.map(s=>s._id)),{allowDiskUse:true,maxTimeMS:60000}).toArray().then(decodeGiftBuckets):[],
     db.collection('leaderboard_live').find({source:'helioscontrol',liveSince:{$gte:lo}},{projection:{sessionId:1,profileId:1,live:1,heartbeatAt:1,liveSince:1}}).toArray()]);
   const context={now,dayCount:dayCountOf(count,board?.dayCount),rules:board?.rules,known:new Set(live.map(s=>String(s.sessionId))),active:new Set(live.filter(s=>liveGroups([s],now).size).map(s=>String(s.sessionId)))};
@@ -100,7 +100,7 @@ async function scoresData({db,profiles,days,count='',board=null,now=Date.now()})
 // Giờ bắt đầu phiên live theo nhóm — cùng truy vấn với /api/backstage/sessions.
 async function sessionsData({db,profiles,days}){
   const lo=new Date(Date.parse(days[0]+'T00:00:00+07:00')),hi=new Date(Date.parse(days.at(-1)+'T00:00:00+07:00')+DAY);
-  const sessions=await db.collection('sessions').find({$or:[{sessionStartedAt:{$gte:lo,$lt:hi}},{sessionStartedAt:null,createdAt:{$gte:lo,$lt:hi}}]},{projection:{profileId:1,createdAt:1,sessionStartedAt:1,updatedAt:1}}).toArray();
+  const sessions=await db.collection('sessions').find({$or:[{sessionStartedAt:{$gte:lo,$lt:hi}},{sessionStartedAt:null,createdAt:{$gte:lo,$lt:hi}}]},{projection:{profileId:1,createdAt:1,sessionStartedAt:1,updatedAt:1,absentTalents:1}}).toArray();
   const names=new Map(profiles.map(p=>[String(p._id),p.name]));
   return{status:'ok',from:days[0],to:days.at(-1),sessions:sessions.map(s=>({groupId:String(s.profileId),name:names.get(String(s.profileId))||'',startedAt:new Date(s.sessionStartedAt||s.createdAt).toISOString(),lastUpdateAt:s.updatedAt?new Date(s.updatedAt).toISOString():null}))};
 }

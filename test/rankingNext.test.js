@@ -142,3 +142,12 @@ test('a restarted server answers at once with the saved board of the same day, t
  store.set('6|',{...store.get('6|'),data:{...store.get('6|').data,dailyPeriod:{...store.get('6|').data.dailyPeriod,today:'2026-10-06'}}});
  const nextDay=await make().get(false,{resetHour:6,freezeUntil:''});assert.notEqual(nextDay.meta.source,'snapshot','an earlier day is recomputed, not served');
 });
+
+test('scoreRows splits a group gift only among members not marked off in the session', () => {
+  const {scoreRows}=require('../rankingNext');
+  const team=[{_id:'v',name:'HT - VELIX',talents:{Hana:{id:'h'},Hani:{id:'i'},Kem:{id:'k'}}}];
+  const gifts=[{sessionId:'s',cost:90,receivedTalent:'HT - VELIX',count:1}];
+  const rows=sessions=>Object.fromEntries(scoreRows(team,gifts,sessions).individual.map(e=>[e.name,e.value]));
+  assert.deepEqual(rows([{_id:'s',profileId:'v'}]),{Hana:30,Hani:30,Kem:30});
+  assert.deepEqual(rows([{_id:'s',profileId:'v',absentTalents:[{name:'Kem',uid:'k'}]}]),{Hana:45,Hani:45,Kem:0});
+});

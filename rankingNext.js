@@ -36,10 +36,10 @@ function liveGroups(states,now=Date.now()){
 function scoreRows(profiles,gifts,sessions,avatar=value=>value||'',identity='old'){
   const owners=Object.fromEntries(sessions.filter(s=>s.profileId).map(s=>[String(s._id),s.profileId])),owned=A.orderForOwnership(profiles,owners);
   const avatars=A.buildTalentAvatars(profiles),map=A.buildProfileMap(profiles),tp=A.buildTalentToProfileMap(owned),names=A.buildProfileNameToIdMap(profiles),uids=A.buildUidMaps(owned);
-  const im=identity==='new'?buildIndividualMaps(profiles,owners,{mode:'new'}):null;
-  const idol=im?im.visible(A.aggregateIndividual(gifts,im.talentAvatarMap,im.profileNameToId,im.uidToTalent,im.talentToProfile,im.profileMap,im.uidToProfile)).map(e=>{const group=im.groupOf(e._id)||{},t=im.talentAvatarMap[e._id]||{};return{name:e._id,value:e.totalDiamonds,groupId:group.groupId||'',locationId:group.locationId||'',avatar:avatar(t.avatarUrl,t.uniqueId)}}):null;
+  const im=identity==='new'?buildIndividualMaps(profiles,owners,{mode:'new'}):null,absent=A.absentBySessionOf(sessions);
+  const idol=im?im.visible(A.aggregateIndividual(gifts,im.talentAvatarMap,im.profileNameToId,im.uidToTalent,im.talentToProfile,im.profileMap,im.uidToProfile,absent)).map(e=>{const group=im.groupOf(e._id)||{},t=im.talentAvatarMap[e._id]||{};return{name:e._id,value:e.totalDiamonds,groupId:group.groupId||'',locationId:group.locationId||'',avatar:avatar(t.avatarUrl,t.uniqueId)}}):null;
   return {
-    individual:idol||A.aggregateIndividual(gifts,avatars,names,uids.uidToTalent,tp,map,uids.uidToProfile).map(e=>{const group=tp[e._id],p=map[group?.profileId]||{};return{name:e._id,value:e.totalDiamonds,groupId:String(group?.profileId||''),locationId:p.locationId||'',avatar:avatar(avatars[e._id]?.avatarUrl,avatars[e._id]?.uniqueId)}}),
+    individual:idol||A.aggregateIndividual(gifts,avatars,names,uids.uidToTalent,tp,map,uids.uidToProfile,absent).map(e=>{const group=tp[e._id],p=map[group?.profileId]||{};return{name:e._id,value:e.totalDiamonds,groupId:String(group?.profileId||''),locationId:p.locationId||'',avatar:avatar(avatars[e._id]?.avatarUrl,avatars[e._id]?.uniqueId)}}),
     group:A.aggregateGroup(gifts,im?im.groupTalentToProfile(tp):tp,map,names,uids.uidToTalent,uids.uidToProfile,owners).map(e=>({name:e.name,value:e.totalDiamonds,groupId:String(e._id),locationId:map[e._id]?.locationId||'',avatar:avatar(map[e._id]?.avatar,map[e._id]?.username)}))
   };
 }
@@ -95,7 +95,7 @@ function createNextRankingForHour({getDb,current,readProfiles,readLocations,avat
     const revision=generation,started=clock(),db=getDb(),mode=dayCount()==='session-start'?'session-start':'gift-time';if(!db)throw Error('Database unavailable');
     // Restarted shifts reach back up to 14 hours, so read sessions from before the earlier day's start.
     const from=new Date(dayStart(displayDay(started,resetHour,holdUntil),resetHour)-DAY-MAX_SHIFT);
-    const [monthly,profiles,locations,sessions,states]=await Promise.all([current(resetHour,'',{force}),readProfiles(),readLocations(),db.collection('sessions').find({$or:[{createdAt:{$gte:from}},{sessionStartedAt:{$gte:from}}]},{projection:{profileId:1,createdAt:1,sessionStartedAt:1,sessionName:1,updatedAt:1}}).toArray(),db.collection('leaderboard_live').find({live:true,heartbeatAt:{$gt:new Date(started-90000)}}).toArray()]);
+    const [monthly,profiles,locations,sessions,states]=await Promise.all([current(resetHour,'',{force}),readProfiles(),readLocations(),db.collection('sessions').find({$or:[{createdAt:{$gte:from}},{sessionStartedAt:{$gte:from}}]},{projection:{profileId:1,createdAt:1,sessionStartedAt:1,sessionName:1,updatedAt:1,absentTalents:1}}).toArray(),db.collection('leaderboard_live').find({live:true,heartbeatAt:{$gt:new Date(started-90000)}}).toArray()]);
     const buckets=sessions.length?decodeGiftBuckets(await db.collection('gifts').aggregate(sessionGiftPipeline(sessions.map(s=>s._id)),{allowDiskUse:true,maxTimeMS:60000}).toArray()):[];
     const rules=groupRules?.(),groupHours=mode==='gift-time'?{}:groupResetHours(profiles,resetHour,rules),days=partitionSessions(sessions,started,resetHour,{holdUntil,groupHours}),{today,yesterday}=days;
     const owners=Object.fromEntries(sessions.map(s=>[String(s._id),s.profileId])),cutoff=giftCutoff(resetHour);

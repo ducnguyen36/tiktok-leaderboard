@@ -10,7 +10,7 @@ const SHIFT_MONTHS_FROM = '2026-11';
 const DAY = 86400000, OFFSET = 7 * 3600000;
 // A shift never runs longer than 14 hours (rankingNext MAX_SHIFT); 16 keeps a margin.
 const SHIFT_TAIL = 16 * 3600000;
-const SESSION_FIELDS = { createdAt: 1, sessionStartedAt: 1, profileId: 1, sessionName: 1, updatedAt: 1 };
+const SESSION_FIELDS = { createdAt: 1, sessionStartedAt: 1, profileId: 1, sessionName: 1, updatedAt: 1, absentTalents: 1 };
 
 // "YYYY-MM" of a time, Vietnam clock
 const monthOf = ms => new Date(+ms + OFFSET).toISOString().slice(0, 7);

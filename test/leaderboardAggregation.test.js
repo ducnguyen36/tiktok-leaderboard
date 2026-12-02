@@ -147,3 +147,35 @@ test('VENYXIS old names on the host UID go to Hannie and Babi, group gifts stay 
     assert.equal(to('Gái đẹp bị flop'), 'Babi Kathi 🐒');
     assert.equal(to('HT - VENYXIS'), 'HT - VENYXIS');
 });
+
+test('members marked off in HeliosControl get no share of the group gifts', () => {
+    const team = [{ _id: 'v', name: 'HT - VELIX', talents: { Hana: { id: 'h' }, Hani: { id: 'i' }, Kem: { id: 'k' }, Luna: { id: 'l' } } }];
+    const { uidToTalent, uidToProfile } = A.buildUidMaps(team);
+    const gifts = [
+        { sessionId: 's1', receivedTalent: 'Hana', receivedTalentUid: 'h', cost: 10 },
+        { sessionId: 's1', receivedTalent: 'HT - VELIX', cost: 90 },
+        { sessionId: 's2', receivedTalent: 'HT - VELIX', cost: 40 },
+        { sessionId: 's3', receivedTalent: 'HT - VELIX', cost: 8 },
+    ];
+    const absent = A.absentBySessionOf([
+        { _id: 's1', absentTalents: [{ name: 'Luna', uid: 'l' }] },
+        { _id: 's2', absentTalents: [{ name: 'old name', uid: 'k' }, 'Luna'] },
+        { _id: 's3', absentTalents: ['Hana', 'Hani', 'Kem', 'Luna'] },
+        { _id: 's4' },
+    ]);
+    assert.deepEqual(Object.keys(absent), ['s1', 's2', 's3']);
+    const rows = Object.fromEntries(A.aggregateIndividual(gifts, A.buildTalentAvatars(team), A.buildProfileNameToIdMap(team), uidToTalent, A.buildTalentToProfileMap(team), A.buildProfileMap(team), uidToProfile, absent).map(e => [e._id, e.totalDiamonds]));
+    // s1: 90 among Hana, Hani, Kem (Luna off), even without own gifts; s2: 40 between Hana and Hani (Kem by UID);
+    // s3: everyone marked off -> whole roster.
+    assert.deepEqual(rows, { Hana: 10 + 30 + 20 + 2, Hani: 30 + 20 + 2, Kem: 30 + 2, Luna: 2 });
+});
+
+test('a session without an absence list keeps the old split', () => {
+    const team = [{ _id: 'v', name: 'HT - VELIX', talents: { Hana: { id: 'h' }, Hani: { id: 'i' } } }];
+    const { uidToTalent, uidToProfile } = A.buildUidMaps(team);
+    const gifts = [{ sessionId: 's1', receivedTalent: 'Hana', receivedTalentUid: 'h', cost: 10 }, { sessionId: 's1', receivedTalent: 'HT - VELIX', cost: 100 }];
+    const args = [gifts, A.buildTalentAvatars(team), A.buildProfileNameToIdMap(team), uidToTalent, A.buildTalentToProfileMap(team), A.buildProfileMap(team), uidToProfile];
+    const before = A.aggregateIndividual(...args), after = A.aggregateIndividual(...args, A.absentBySessionOf([{ _id: 's1' }]));
+    assert.deepEqual(after, before);
+    assert.deepEqual(Object.fromEntries(after.map(e => [e._id, e.totalDiamonds])), { Hana: 110, Hani: 0 });
+});

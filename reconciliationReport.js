@@ -48,7 +48,7 @@ function classify({ sheetValue, dbValue, filled, comparable, noSession, isPast, 
 async function buildReport({ db, sheets, profiles, monthly, now = Date.now(), groups = DEFAULT_GROUPS, previous = null, known = KNOWN_ISSUES, appVersion = 'dev', groupRules = null }) {
   const today = workday(now), month = today.slice(0, 7);
   const from = new Date(dayStart(month + '-01', WORKDAY_HOUR) - DAY);
-  const sessions = await db.collection('sessions').find({ createdAt: { $gte: from } }, { projection: { createdAt: 1, sessionStartedAt: 1, profileId: 1, sessionName: 1, updatedAt: 1 } }).toArray();
+  const sessions = await db.collection('sessions').find({ createdAt: { $gte: from } }, { projection: { createdAt: 1, sessionStartedAt: 1, profileId: 1, sessionName: 1, updatedAt: 1, absentTalents: 1 } }).toArray();
   const gifts = sessions.length ? decodeGiftBuckets(await db.collection('gifts').aggregate(sessionGiftPipeline(sessions.map(s => s._id)), { allowDiskUse: true, maxTimeMS: 60000 }).toArray()) : [];
   const live = await db.collection('leaderboard_live').find({ source: 'helioscontrol', liveSince: { $gte: from } }).toArray();
   const knownSessionIds = new Set(live.map(s => String(s.sessionId)));
